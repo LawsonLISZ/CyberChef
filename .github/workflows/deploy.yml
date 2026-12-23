@@ -1,0 +1,56 @@
+name: Build and Deploy CyberChef
+
+on:
+  push:
+    branches:
+      - master # 注意：gchq/CyberChef 的默认主分支名是 master，若你改成了 main 请同步修改
+  workflow_dispatch: # 允许在 GitHub 网页端手动点击触发构建
+
+# 设置部署 GitHub Pages 所需的最低权限
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+# 确保同一时间只有一个部署任务在运行
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout 代码
+        uses: actions/checkout@v4
+
+      - name: 设置 Node.js 环境
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24' # 官方推荐 Node.js v24
+          cache: 'npm'
+
+      - name: 安装依赖
+        run: npm ci
+
+      - name: 编译生产环境静态文件
+        run: npm run build
+        env:
+          # CyberChef 模块极多，增加 Node 内存上限防止编译时 OOM 内存溢出
+          NODE_OPTIONS: "--max-old-space-size=4096"
+
+      - name: 上传构建产物 (build/prod)
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: './build/prod'
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: 部署到 GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
